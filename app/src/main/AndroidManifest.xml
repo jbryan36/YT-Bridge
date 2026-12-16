@@ -9,6 +9,15 @@
         android:required="false" />
 
     <queries>
+        <package android:name="com.teamsmart.videomanager.tv" />
+        <package android:name="org.smarttube.stable" />
+        <package android:name="com.liskovsoft.smarttubetv.beta" />
+        <package android:name="com.google.android.youtube.tv" />
+        <package android:name="org.smarttube.beacon" />
+        <package android:name="app.tubio" />
+        <package android:name="io.github.twoarchiver.ytark" />
+        <package android:name="io.yash.meetube.tv" />
+        <package android:name="app.birdytv.android.youtube.tv" />
         <package android:name="io.gh.reisxd.tizentube.cobalt" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
