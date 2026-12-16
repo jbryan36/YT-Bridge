@@ -5,6 +5,7 @@ import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Toast;
@@ -12,7 +13,23 @@ import android.widget.Toast;
 import com.google.android.youtube.tv.R;
 
 public final class ShellActivity extends Activity {
-    private static final String COBALT_PACKAGE = "io.gh.reisxd.tizentube.cobalt";
+    private static final Uri WATCH_NEXT_PLAYER_URI =
+            Uri.parse("content://com.ytwatchnext.tv.player/selected");
+    private static final String COLUMN_PACKAGE_NAME = "package_name";
+
+    private static final String[] CANDIDATE_PACKAGES = {
+            "com.teamsmart.videomanager.tv",
+            "org.smarttube.stable",
+            "com.liskovsoft.smarttubetv.beta",
+            "com.google.android.youtube.tv",
+            "org.smarttube.beacon",
+            "app.tubio",
+            "io.github.twoarchiver.ytark",
+            "io.yash.meetube.tv",
+            "app.birdytv.android.youtube.tv",
+            "io.gh.reisxd.tizentube.cobalt"
+    };
+
     private static final String YOUTUBE_SEARCH_URL = "https://www.youtube.com/results?search_query=";
 
     @Override
@@ -29,12 +46,7 @@ public final class ShellActivity extends Activity {
     }
 
     private void forward(Intent incoming) {
-        // Cobalt (the target app) only ever reads an incoming intent's data
-        // URI; it does not look at extras such as SearchManager.QUERY. Target
-        // its resolved component directly rather than just its package so
-        // the intent is delivered regardless of Cobalt's own manifest
-        // intent-filter declarations, which are not reliably matched.
-        ComponentName target = resolveCobaltComponent();
+        ComponentName target = resolveTargetComponent();
         if (target == null) {
             Toast.makeText(this, R.string.error_not_installed, Toast.LENGTH_LONG).show();
             finish();
@@ -51,10 +63,54 @@ public final class ShellActivity extends Activity {
         }
     }
 
-    private ComponentName resolveCobaltComponent() {
-        Intent launcher = getPackageManager().getLeanbackLaunchIntentForPackage(COBALT_PACKAGE);
+    private String resolvePreferredPackageFromWatchNext() {
+        try (Cursor cursor = getContentResolver().query(
+                WATCH_NEXT_PLAYER_URI,
+                new String[]{COLUMN_PACKAGE_NAME},
+                null,
+                null,
+                null
+        )) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(COLUMN_PACKAGE_NAME);
+                if (idx >= 0) {
+                    String pkg = cursor.getString(idx);
+                    if (pkg != null && !pkg.trim().isEmpty()) {
+                        return pkg.trim();
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Si YT WatchNext no está disponible o devuelve error, usamos CANDIDATE_PACKAGES
+        }
+        return null;
+    }
+
+    private ComponentName resolveTargetComponent() {
+        String preferred = resolvePreferredPackageFromWatchNext();
+        if (preferred != null && !preferred.equals(getPackageName())) {
+            ComponentName comp = resolveLaunchComponentForPackage(preferred);
+            if (comp != null) {
+                return comp;
+            }
+        }
+
+        for (String pkg : CANDIDATE_PACKAGES) {
+            if (pkg.equals(getPackageName())) {
+                continue;
+            }
+            ComponentName comp = resolveLaunchComponentForPackage(pkg);
+            if (comp != null) {
+                return comp;
+            }
+        }
+        return null;
+    }
+
+    private ComponentName resolveLaunchComponentForPackage(String pkg) {
+        Intent launcher = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
         if (launcher == null) {
-            launcher = getPackageManager().getLaunchIntentForPackage(COBALT_PACKAGE);
+            launcher = getPackageManager().getLaunchIntentForPackage(pkg);
         }
         return launcher != null ? launcher.getComponent() : null;
     }
@@ -73,11 +129,6 @@ public final class ShellActivity extends Activity {
         return outgoing;
     }
 
-    /**
-     * Returns the URI to forward to Cobalt: a translated YouTube search URL
-     * if the incoming intent's data or extras carry a search query, or the
-     * incoming intent's own data otherwise.
-     */
     private Uri resolveData(Intent incoming) {
         if (incoming == null) {
             return null;
@@ -92,15 +143,6 @@ public final class ShellActivity extends Activity {
         return buildSearchUrl(incoming.getStringExtra(SearchManager.QUERY));
     }
 
-    /**
-     * Cobalt navigates directly to the forwarded intent's data as if it were
-     * a literal web page address; it cannot load custom, non-http(s) schemes.
-     * Alexa's Fire TV voice search sends exactly such a URI, e.g.
-     * "youtube://search?query=cat+videos&isVoice=true", which Cobalt's
-     * browser silently fails to load and falls back to its default page. If
-     * the data URI carries a search query this way, translate it into a real
-     * https://www.youtube.com search URL instead.
-     */
     private Uri searchUrlFromCustomSchemeUri(Uri data) {
         String scheme = data.getScheme();
         if ("http".equals(scheme) || "https".equals(scheme)) {
@@ -113,13 +155,6 @@ public final class ShellActivity extends Activity {
         return buildSearchUrl(data.getQueryParameter("query"));
     }
 
-    /**
-     * Builds a YouTube search results URL from a raw query string. Android's
-     * Uri does not translate '+' to a space when decoding query parameters
-     * (that's an application/x-www-form-urlencoded convention, not part of
-     * the URI spec), so a literal '+' from Alexa's query extra/URI is treated
-     * as a word separator here before re-encoding.
-     */
     private Uri buildSearchUrl(String query) {
         if (query == null) {
             return null;
