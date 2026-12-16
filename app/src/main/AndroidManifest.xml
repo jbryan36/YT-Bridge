@@ -9,6 +9,7 @@
         android:required="false" />
 
     <queries>
+        <package android:name="com.ytwatchnext.tv" />
         <package android:name="com.teamsmart.videomanager.tv" />
         <package android:name="org.smarttube.stable" />
         <package android:name="com.liskovsoft.smarttubetv.beta" />
